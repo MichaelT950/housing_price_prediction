@@ -1,10 +1,8 @@
 # housing_price_prediction
-Predict house prices from area, number of rooms, age and location.
+Estimate the price of one- to four-family buildings in New York City, and work out what
+a home would cost to live in while renting out part of it.
 
 Techniques: Linear Regression, Random Forest Regression.
-
-> The included data is **made up**. Until it is replaced with real data, the
-> scores and predictions say nothing about real houses.
 
 ## Setup
 ```
@@ -20,17 +18,34 @@ Add `--show` to open the plots in windows, or `--data path/to/file.csv` to use o
 
 Predict one price (run `main.py` first):
 ```
-python src/predict.py --area 1500 --rooms 4 --age 10 --zip-code 00003
+python src/predict.py --area 1800 --lot-area 2500 --homes 2 --age 95 --zip-code 10314
 ```
 
-Or from Python:
-```python
-from model import predict_price
-predict_price(area=1500, rooms=4, age=10, zip_code='00003')
+## Data
+`src/data/nyc_sales.csv` holds a year of real sales from the
+[NYC Department of Finance](https://data.cityofnewyork.us/d/usep-8jbt). Get the latest with:
 ```
+python src/fetch_nyc_sales.py
+```
+It keeps one- to four-family buildings without shops. It drops $0 transfers, sales covering
+several lots, and prices under $100,000 or outside $150 to $3,000 per square foot, because
+many of those are not ordinary sales. That also removes a few genuine sales, so the scores
+don't cover unusually cheap or expensive buildings.
 
-## Phone demo
-`web/index.html` predicts prices in the browser, with no Python or server.
+It has no room counts, condition, rents or current listings, and doesn't cover Long Island.
+
+## Accuracy
+Measured by 5-fold cross-validation on 18,180 sales from December 2025 to November 2026:
+
+| Model | Typical error | Within 20% | R² |
+|---|---|---|---|
+| Linear regression | 14.7% | 63% | 0.715 |
+| Random forest | 14.9% | 62% | 0.756 |
+
+Both models learn the logarithm of price. "Typical error" is the median.
+
+## Phone price check
+`web/index.html` estimates prices in the browser, with no Python or server.
 After changing the data, refresh its numbers with:
 ```
 python src/export_web.py
@@ -50,16 +65,12 @@ Extra columns are ignored.
 
 | Column | Type | Rule | Meaning |
 |---|---|---|---|
-| `area` | decimal | at least 1 | Living area in square feet |
-| `rooms` | whole number | at least 1 | Number of rooms |
-| `age` | whole number | at least 0 | Years since the house was built |
+| `area` | decimal | at least 1 | Size of the whole building in square feet |
+| `lot_area` | decimal | at least 1 | Size of the land in square feet |
+| `homes` | whole number | 1 to 4 | Number of homes in the building |
+| `age` | whole number | at least 0 | Years since it was built |
 | `zip_code` | text | exactly five digits | Location; text so leading zeros are kept |
 | `price` | decimal | at least 1 | Price in US dollars (what the model predicts) |
 
-### Adding an API later
-Add a function to `src/dataset.py` that fetches listings, renames the fields to the
-columns above, and returns `validate(data)`. The models don't need to change.
-
-### Dummy data
-`src/data/dummy_houses.csv` is written by `python src/generate_dummy_data.py`.
-Its ZIP codes (`00001` to `00005`) are deliberately not real ones.
+To add another source, write a function in `src/dataset.py` that fetches the rows, renames
+the fields to the columns above, and returns `validate(data)`.

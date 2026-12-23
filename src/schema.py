@@ -1,6 +1,6 @@
 """The shape of the housing data.
 
-Every data source (the dummy CSV today, an API later) must produce a table that
+Every data source (NYC's sales records today, listings later) must produce a table that
 passes `validate`. Nothing else in the project depends on where rows come from.
 """
 
@@ -14,12 +14,14 @@ class Column:
     dtype: type[pl.DataType]
     description: str
     minimum: float | None = None
+    maximum: float | None = None
     pattern: str | None = None
 
 
 SCHEMA = {
-    'area': Column(pl.Float64, 'Living area in square feet', minimum=1),
-    'rooms': Column(pl.Int64, 'Number of rooms', minimum=1),
+    'area': Column(pl.Float64, 'Size of the whole building in square feet', minimum=1),
+    'lot_area': Column(pl.Float64, 'Size of the land in square feet', minimum=1),
+    'homes': Column(pl.Int64, 'Number of homes in the building', minimum=1, maximum=4),
     'age': Column(pl.Int64, 'Years since the house was built', minimum=0),
     # Text, not a number: "02139" must keep its leading zero.
     'zip_code': Column(pl.String, 'Five-digit ZIP code', pattern=r'^[0-9]{5}$'),
@@ -27,9 +29,7 @@ SCHEMA = {
 }
 
 TARGET = 'price'
-NUMERIC_FEATURES = ['area', 'rooms', 'age']
-CATEGORICAL_FEATURES = ['zip_code']
-FEATURES = NUMERIC_FEATURES + CATEGORICAL_FEATURES
+FEATURES = ['area', 'lot_area', 'homes', 'age', 'zip_code']
 
 
 def validate(data, columns=tuple(SCHEMA)):
@@ -61,6 +61,8 @@ def validate(data, columns=tuple(SCHEMA)):
             raise ValueError(f"Column '{name}' has values that are not finite numbers")
         if rule.minimum is not None and values.min() < rule.minimum:
             raise ValueError(f"Column '{name}' must be at least {rule.minimum}, found {values.min()}")
+        if rule.maximum is not None and values.max() > rule.maximum:
+            raise ValueError(f"Column '{name}' must be at most {rule.maximum}, found {values.max()}")
         if rule.pattern is not None and not values.str.contains(rule.pattern).all():
             raise ValueError(f"Column '{name}' has invalid values; expected: {rule.description}")
         checked.append(values)

@@ -3,168 +3,151 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>House price demo</title>
-<meta name="claude:search" content="A phone-friendly house price calculator. Set living area, rooms, age and ZIP code to see an estimated price while a drawn house changes to match. A demo of a linear regression trained on made-up data, not a real valuation tool.">
+<title>NYC home price check</title>
+<meta name="claude:search" content="A phone-friendly home value estimator for one- to four-family buildings in New York City, based on a year of public sales records. Enter ZIP code, size, lot, age and asking price to see an estimate, a likely range and how the asking price compares. A drawn house changes to match.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
 <style>
-:root{color-scheme:light;--ink:#12243a;--sky:#9ad6f0;--brick:#b83a24}
+:root{color-scheme:light;--ink:#12243a;--sky:#9ad6f0;--brick:#b83a24;--sun:#ffd23f}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#fff;color:var(--ink);font:17px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
 header{background:var(--sky);text-align:center;padding-top:20px}
 h1{font-size:20px;font-weight:600;line-height:1.2;margin:0}
-#price{display:block;font-size:clamp(52px,16vw,84px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+#price{display:block;font-size:clamp(48px,15vw,84px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 header p{margin:0;padding:0 16px}
-#house{display:block;width:100%;height:clamp(180px,30vh,260px)}
-main{max-width:560px;margin:auto;padding:20px max(20px,env(safe-area-inset-right)) 40px max(20px,env(safe-area-inset-left))}
-.row{display:flex;justify-content:space-between;align-items:baseline}
-label,legend{font-weight:600}
-output{font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
-input[type=range]{display:block;width:100%;height:44px;margin:0 0 8px;accent-color:var(--brick)}
-fieldset{border:0;margin:0 0 20px;padding:0}
-#zips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px}
-#zips label{position:relative;display:grid;place-items:center;height:48px;border:2px solid var(--ink);border-radius:10px;font-size:16px}
-#zips input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}
-#zips label:has(:checked){background:var(--ink);color:#fff}
-:focus-visible,#zips label:has(:focus-visible){outline:3px solid var(--brick);outline-offset:3px}
-button{height:48px;width:100%;border:0;border-radius:10px;background:var(--brick);color:#fff;font:600 17px Outfit,system-ui,sans-serif}
+#house{display:block;width:100%;height:clamp(150px,24vh,240px)}
+main{max-width:600px;margin:auto;padding:20px 20px 40px}
+#verdict{background:var(--sun);border-radius:12px;padding:16px 18px;margin:0 0 20px}
+#verdict b{display:block;font-size:21px;line-height:1.25}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+label{display:flex;flex-direction:column;justify-content:space-between;font-weight:600;line-height:1.3}
+label small{font-weight:400;font-size:14px}
+.wide{grid-column:1/-1}
+input,select{width:100%;height:48px;margin-top:5px;padding:0 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);font:400 17px Outfit,system-ui,sans-serif}
+input:invalid{border-color:var(--brick);background:#fdeeea}
+:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+button{height:48px;width:100%;margin-top:18px;border:0;border-radius:10px;background:var(--brick);color:#fff;font:600 17px Outfit,system-ui,sans-serif}
 .note{margin:20px 0 0;font-size:15px}
 </style>
 </head>
 <body>
 <header>
-<h1>Estimated house price</h1>
-<output id="price" for="area rooms age zips"></output>
-<p>Demo only: based on made-up houses</p>
+<h1>Estimated price</h1>
+<output id="price"></output>
+<p id="range"></p>
 <svg id="house" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
 </header>
 <main>
-<div class="row"><label for="area">Living area</label><output id="area-out" for="area"></output></div>
-<input type="range" id="area" step="10">
-<div class="row"><label for="rooms">Rooms</label><output id="rooms-out" for="rooms"></output></div>
-<input type="range" id="rooms" step="1">
-<div class="row"><label for="age">Age</label><output id="age-out" for="age"></output></div>
-<input type="range" id="age" step="1">
-<fieldset><legend>ZIP code (not real places)</legend><div id="zips"></div></fieldset>
-<button id="reset" type="button">Reset</button>
+<p id="verdict" aria-live="polite"></p>
+<form id="form">
+<div class="fields">
+<label>ZIP code<input id="zip_code" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="off" required></label>
+<label>Homes in it<select id="homes"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+<label>Building size (sq ft)<input type="number" inputmode="numeric" id="area" min="300" max="20000" step="any" required></label>
+<label>Lot size (sq ft)<input type="number" inputmode="numeric" id="lot_area" min="300" max="80000" step="any" required></label>
+<label>Year built<input type="number" inputmode="numeric" id="built" min="1800" max="2100" step="1" required></label>
+<label>Asking price ($)<input type="number" inputmode="numeric" id="asking" min="1" step="any" placeholder="Optional"></label>
+</div>
+<button id="reset" type="button">Reset to the example</button>
+</form>
 <p class="note" id="note"></p>
+<p class="note">It can't see condition, renovations, the exact block, tenants or parking, so use it to decide what to look into, not what to pay. Building size is the whole building, all homes included. Not for condos, co-ops or Long Island.</p>
+<p class="note">Source: NYC Department of Finance rolling sales. Very low and very high prices per square foot were removed, because many are not ordinary sales.</p>
 </main>
 <!-- Written by src/export_web.py. Don't edit by hand. -->
 <script type="application/json" id="model">
-{
-  "rows": 500,
-  "rmse": 25249.153042711907,
-  "intercept": 95600.96587195975,
-  "coefficients": {
-    "area": 148.87864166133312,
-    "rooms": 7862.608023297513,
-    "age": -908.8948321249522
-  },
-  "zip_codes": {
-    "00001": -74727.81385391629,
-    "00002": -37568.90239565313,
-    "00003": -19369.625466361736,
-    "00004": 27967.93876301474,
-    "00005": 103698.40295291638
-  },
-  "ranges": {
-    "area": [
-      600,
-      3157
-    ],
-    "rooms": [
-      1,
-      8
-    ],
-    "age": [
-      0,
-      80
-    ]
-  }
-}
+{"rows": 18180, "typical_error": 0.1474, "range": [0.7124, 1.3535], "intercept": 8.593269767638139, "log_area": 0.485497371295174, "log_lot_area": 0.23573648168439437, "age": -0.0011193896546721187, "homes": {"1": 0.02668082561135201, "2": 0.016077127062790377, "3": -0.007008572980412289, "4": -0.0357493796956433}, "zip_codes": {"10001": [0.614709, 1], "10003": [1.232001, 9], "10009": [0.535807, 1], "10011": [1.41229, 15], "10012": [0.855945, 2], "10013": [1.033794, 2], "10014": [1.445793, 10], "10016": [0.988317, 7], "10017": [0.406872, 1], "10019": [0.594938, 1], "10021": [1.356733, 15], "10022": [0.836204, 4], "10023": [1.081259, 5], "10024": [1.195275, 17], "10025": [0.945685, 11], "10026": [0.39341, 6], "10027": [0.272706, 15], "10028": [1.282775, 7], "10029": [0.340053, 4], "10030": [0.316786, 15], "10031": [0.234402, 16], "10032": [-0.208585, 5], "10033": [0.001609, 1], "10035": [0.157925, 13], "10037": [-0.067778, 2], "10038": [0.216506, 1], "10065": [1.431615, 12], "10075": [1.440285, 5], "10128": [1.395818, 11], "10301": [-0.571804, 200], "10302": [-0.654803, 105], "10303": [-0.681906, 135], "10304": [-0.519112, 258], "10305": [-0.422209, 281], "10306": [-0.445142, 464], "10307": [-0.493715, 142], "10308": [-0.464035, 254], "10309": [-0.475427, 277], "10310": [-0.586325, 115], "10312": [-0.467166, 585], "10314": [-0.453968, 606], "10451": [-0.279555, 5], "10452": [-0.34217, 13], "10453": [-0.405424, 31], "10454": [-0.448843, 20], "10455": [-0.46402, 17], "10456": [-0.457169, 43], "10457": [-0.314694, 41], "10458": [-0.390829, 48], "10459": [-0.425071, 44], "10460": [-0.502597, 67], "10461": [-0.403852, 207], "10462": [-0.394611, 97], "10463": [-0.283827, 50], "10464": [-0.521485, 31], "10465": [-0.472275, 264], "10466": [-0.550291, 223], "10467": [-0.524311, 111], "10468": [-0.328934, 32], "10469": [-0.540427, 304], "10470": [-0.495889, 61], "10471": [-0.241697, 63], "10472": [-0.422834, 77], "10473": [-0.639831, 113], "10474": [-0.397531, 11], "10475": [-0.471335, 12], "11001": [-0.354336, 29], "11004": [-0.275303, 58], "11040": [-0.324725, 16], "11101": [0.138893, 20], "11102": [0.044281, 43], "11103": [0.016741, 56], "11104": [0.231161, 35], "11105": [0.114329, 104], "11106": [0.0778, 33], "11201": [1.240325, 46], "11203": [-0.385724, 214], "11204": [0.285771, 190], "11205": [0.722377, 42], "11206": [0.338186, 43], "11207": [-0.362353, 220], "11208": [-0.391165, 222], "11209": [0.134696, 158], "11210": [-0.072964, 188], "11211": [0.697167, 60], "11212": [-0.483566, 105], "11213": [0.164827, 91], "11214": [0.058994, 174], "11215": [0.889478, 158], "11216": [0.455016, 138], "11217": [0.946045, 83], "11218": [0.362106, 115], "11219": [0.351881, 127], "11220": [0.151453, 141], "11221": [0.171602, 197], "11222": [0.612835, 55], "11223": [0.258874, 197], "11224": [-0.419432, 30], "11225": [0.343783, 77], "11226": [-0.096973, 79], "11228": [0.122665, 205], "11229": [-0.098959, 297], "11230": [0.274844, 161], "11231": [0.959888, 104], "11232": [0.083913, 28], "11233": [0.112016, 184], "11234": [-0.309869, 487], "11235": [-0.120834, 168], "11236": [-0.445075, 285], "11237": [0.073669, 35], "11238": [0.770534, 73], "11249": [0.915684, 9], "11354": [-0.079014, 109], "11355": [0.01878, 133], "11356": [-0.250662, 140], "11357": [-0.095391, 232], "11358": [-0.097511, 200], "11360": [-0.140831, 76], "11361": [-0.115069, 189], "11362": [-0.131981, 82], "11363": [-0.154751, 52], "11364": [-0.119692, 134], "11365": [-0.128821, 178], "11366": [-0.064578, 92], "11367": [-0.10077, 149], "11368": [-0.159181, 119], "11369": [-0.227887, 121], "11370": [-0.097654, 79], "11372": [0.003516, 46], "11373": [-0.044788, 104], "11374": [-0.076109, 67], "11375": [0.13038, 158], "11377": [-0.024697, 111], "11378": [-0.174242, 188], "11379": [-0.164557, 232], "11385": [-0.15293, 270], "11411": [-0.511723, 123], "11412": [-0.469377, 263], "11413": [-0.482068, 267], "11414": [-0.460233, 172], "11415": [-0.22283, 27], "11416": [-0.273248, 93], "11417": [-0.326233, 117], "11418": [-0.310467, 86], "11419": [-0.349854, 145], "11420": [-0.377251, 217], "11421": [-0.288138, 143], "11422": [-0.500049, 153], "11423": [-0.334035, 125], "11426": [-0.323172, 111], "11427": [-0.292906, 125], "11428": [-0.386967, 96], "11429": [-0.48358, 176], "11432": [-0.165124, 152], "11433": [-0.427253, 157], "11434": [-0.436192, 332], "11435": [-0.350839, 126], "11436": [-0.400778, 142], "11691": [-0.56973, 175], "11692": [-0.698764, 59], "11693": [-0.480998, 51], "11694": [-0.264505, 84], "11697": [-0.133835, 1]}, "dates": ["2025-12-01", "2026-11-30"]}
 </script>
 <script>
 {
 const $ = id => document.getElementById(id);
 const model = JSON.parse($('model').textContent);
-const KEY = 'house-price-demo';
-const START = {area: 1500, rooms: 4, age: 10, zip_code: '00003'};
-const sliders = ['area', 'rooms', 'age'];
+const KEY = 'nyc-price-check';
+const EXAMPLE = {zip_code: '10314', homes: '2', area: '1800', lot_area: '2500', built: '1931', asking: '899000'};
+const FIELDS = Object.keys(EXAMPLE);
+const FEW_SALES = 20;
 const money = n => '$' + Math.round(n).toLocaleString('en-US');
-let state = {...START};
+const rounded = n => money(Math.round(n / 1000) * 1000);
+const percent = n => Math.round(n * 100) + '%';
+const date = text => new Date(text + 'T12:00').toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'});
 
-// The same sum the Python linear regression does.
-const predict = h => model.intercept + model.zip_codes[h.zip_code]
-  + sliders.reduce((sum, name) => sum + model.coefficients[name] * h[name], 0);
+// The same sum the Python linear regression does. It works on the logarithm of price.
+const predict = h => Math.exp(model.intercept + model.log_area * Math.log(h.area) + model.log_lot_area * Math.log(h.lot_area)
+  + model.age * h.age + model.homes[h.homes] + model.zip_codes[h.zip_code][0]);
 
-function drawHouse({area, rooms, age}) {
-  const [low, high] = model.ranges.area;
-  const w = 130 + 150 * (area - low) / (high - low), x = 200 - w / 2;
-  const floors = rooms > 4 ? 2 : 1, floorH = 46, top = 180 - floors * floorH;
-  const old = age / model.ranges.age[1];
+function drawHouse(homes, area, age) {
+  const w = 120 + 130 * Math.min(1, area / 5000), x = 200 - w / 2;
+  const floors = Math.min(3, homes), floorH = 38, top = 180 - floors * floorH;
+  const old = Math.min(1, Math.max(0, age / 130));
   const mix = (a, b) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * old))})`;
-  const wall = mix([205, 74, 46], [150, 112, 96]), roof = mix([38, 58, 86], [92, 92, 90]);
-  const down = floors === 1 ? rooms : Math.floor(rooms / 2);
-  const row = (count, y, door) => {
-    const slots = count + (door ? 1 : 0), slot = w / slots, size = Math.min(24, slot * .62);
-    return Array.from({length: slots}, (_, i) => {
-      const cx = x + slot * (i + .5);
-      return door && i === Math.floor(slots / 2)
-        ? `<rect x="${cx - 8}" y="146" width="16" height="34" fill="#ffd23f"/>`
-        : `<rect x="${cx - size / 2}" y="${y}" width="${size}" height="22" fill="#e9f7ff" stroke="#fff" stroke-width="3"/>`;
-    }).join('');
-  };
+  const wall = mix([205, 74, 46], [150, 112, 96]);
+  let windows = '';
+  for (let floor = 0; floor < floors; floor++) for (let i = 0; i < 4; i++) {
+    const cx = x + w / 4 * (i + .5), y = 180 - (floor + 1) * floorH + 9;
+    windows += floor === 0 && (i === 1 || (homes === 4 && i === 2))
+      ? `<rect x="${cx - 8}" y="150" width="16" height="30" fill="#ffd23f"/>`
+      : `<rect x="${cx - 9}" y="${y}" width="18" height="19" fill="#e9f7ff" stroke="#fff" stroke-width="3"/>`;
+  }
   $('house').innerHTML = `
     <path d="M-600 150Q-200 95 90 140T500 125T1000 150V200H-600z" fill="#7cc08a"/>
     <rect x="-600" y="178" width="1600" height="30" fill="#4a9a5e"/>
-    <rect x="${x + w * .72}" y="${top - 44}" width="16" height="40" fill="${wall}"/>
     <rect x="${x}" y="${top}" width="${w}" height="${180 - top}" fill="${wall}"/>
-    <rect x="${x + w * .8}" y="${top}" width="${w * .2}" height="${180 - top}" fill="#12243a" opacity=".14"/>
-    <path d="M${x - 12} ${top}L${x + 22} ${top - 34}H${x + w - 22}L${x + w + 12} ${top}z" fill="${roof}"/>
-    ${floors === 2 ? row(rooms - down, top + 13, false) : ''}${row(down, 146, true)}`;
+    <rect x="${x + w * .82}" y="${top}" width="${w * .18}" height="${180 - top}" fill="#12243a" opacity=".14"/>
+    <rect x="${x - 7}" y="${top - 9}" width="${w + 14}" height="11" fill="#263a56"/>${windows}`;
 }
 
-function render() {
-  for (const name of sliders) $(name).value = state[name];
-  document.querySelectorAll('#zips input').forEach(i => { i.checked = i.value === state.zip_code; });
-  $('area-out').textContent = state.area.toLocaleString('en-US') + ' sq ft';
-  $('rooms-out').textContent = state.rooms;
-  $('age-out').textContent = state.age === 0 ? 'New' : state.age + (state.age === 1 ? ' year' : ' years');
-  $('price').textContent = money(Math.max(0, predict(state)));
-  drawHouse(state);
+function verdict(asking, estimate, sales) {
+  const thin = sales < FEW_SALES ? ` Only ${sales} ${sales === 1 ? 'sale' : 'sales'} in this ZIP code, so be extra careful.` : '';
+  if (!asking) return ['Add the asking price to compare it.', thin];
+  const gap = asking / estimate - 1;
+  const [low, high] = model.range;
+  const size = Math.round(Math.abs(gap) * 100) === 0 ? 'About the same as the estimate' : `${percent(Math.abs(gap))} ${gap > 0 ? 'above' : 'below'} the estimate`;
+  if (asking > estimate * high) return [size, 'High even allowing for the usual error. Find out what justifies it.' + thin];
+  if (asking < estimate * low) return [size, "Low even allowing for the usual error. Find out why: it may need work, have tenants, or be a price to start bidding." + thin];
+  return [size, 'Within the normal range, so this alone says little about whether it is a good deal.' + thin];
 }
 
-function change(update) {
-  state = {...state, ...update};
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
-  render();
-}
-
-// Ignore anything saved that no longer fits the model.
-function restore(saved) {
-  const clean = {};
-  for (const name of sliders) {
-    const [low, high] = model.ranges[name];
-    if (Number.isFinite(saved?.[name])) clean[name] = Math.min(high, Math.max(low, saved[name]));
+function update() {
+  const h = Object.fromEntries(FIELDS.map(id => [id, $(id).value]));
+  const known = Object.hasOwn(model.zip_codes, h.zip_code);
+  if (!$('form').checkValidity() || !known) {
+    $('price').textContent = '--';
+    $('range').textContent = ' ';
+    $('verdict').textContent = /^[0-9]{5}$/.test(h.zip_code) && !known
+      ? `No usable sales in ${h.zip_code}. This only covers New York City.` : 'Fix the fields marked in red to see an estimate.';
+    return;
   }
-  if (Object.hasOwn(model.zip_codes, saved?.zip_code ?? '')) clean.zip_code = saved.zip_code;
-  state = {...START, ...clean};
+  const age = Math.max(0, new Date().getFullYear() - Number(h.built));
+  const estimate = predict({...h, area: Number(h.area), lot_area: Number(h.lot_area), age});
+  $('price').textContent = rounded(estimate);
+  $('range').textContent = `Likely ${rounded(estimate * model.range[0])} to ${rounded(estimate * model.range[1])}`;
+  const [title, text] = verdict(Number(h.asking), estimate, model.zip_codes[h.zip_code][1]);
+  $('verdict').innerHTML = `<b>${title}</b>${text}`;
+  drawHouse(Number(h.homes), Number(h.area), age);
 }
 
-for (const name of sliders) {
-  [$(name).min, $(name).max] = model.ranges[name];
-  $(name).addEventListener('input', e => change({[name]: Number(e.target.value)}));
+function fill(values) {
+  for (const id of FIELDS) $(id).value = typeof values?.[id] === 'string' ? values[id] : EXAMPLE[id];
+  if (!$('homes').value) $('homes').value = EXAMPLE.homes;
 }
-$('zips').innerHTML = Object.keys(model.zip_codes).map(zip =>
-  `<label><input type="radio" name="zip" id="zip-${zip}" value="${zip}">${zip}</label>`).join('');
-$('zips').addEventListener('change', e => change({zip_code: e.target.value}));
-$('reset').addEventListener('click', () => change(START));
-$('note').textContent = `A linear regression trained on ${model.rows} made-up houses. On that data its estimates are typically off by about ${money(Math.round(model.rmse / 1000) * 1000)}. It says nothing about real prices.`;
+const values = () => Object.fromEntries(FIELDS.map(id => [id, $(id).value]));
+
+$('form').addEventListener('submit', e => e.preventDefault());
+$('form').addEventListener('input', () => {
+  update();
+  try { localStorage.setItem(KEY, JSON.stringify(values())); } catch {}
+});
+$('reset').addEventListener('click', () => {
+  fill(EXAMPLE);
+  try { localStorage.removeItem(KEY); } catch {}
+  update();
+});
+$('note').textContent = `Based on ${model.rows.toLocaleString('en-US')} New York City sales of one- to four-family buildings from ${date(model.dates[0])} to ${date(model.dates[1])}. Half of its estimates are within ${percent(model.typical_error)} of the real price, and 8 in 10 sales land in the likely range.`;
 
 let saved;
 try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
-const start = data => { restore(data ?? saved); render(); };
+const start = data => { drawHouse(2, 1800, 95); fill(data ?? saved); update(); };
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => state);
+hot?.snapshot?.(values);
 hot?.ready ? hot.ready(start) : start(hot?.data);
 }
 </script>
