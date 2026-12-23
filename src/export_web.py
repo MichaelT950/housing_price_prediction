@@ -8,9 +8,12 @@ import json
 import re
 from pathlib import Path
 
-from dataset import load_csv
-from model import build_models, cross_validate_model
-from schema import FEATURES, NUMERIC_FEATURES, TARGET
+import numpy as np
+import polars as pl
+
+from dataset import SALES_PATH, load_csv
+from model import LINEAR, build_models, predict_unseen, score
+from schema import FEATURES, TARGET
 
 PAGE_PATH = Path(__file__).resolve().parent.parent / 'web' / 'index.html'
 MODEL_BLOCK = re.compile(r'(<script type="application/json" id="model">).*?(</script>)', re.DOTALL)
@@ -18,28 +21,38 @@ MODEL_BLOCK = re.compile(r'(<script type="application/json" id="model">).*?(</sc
 
 def export_model(data):
     X, y = data.select(FEATURES), data[TARGET].to_numpy()
-    pipeline = build_models()['Linear Regression']
-    rmse, _ = cross_validate_model(pipeline, X, y)
-    pipeline.fit(X, y)
+    model = build_models()[LINEAR]
+    predictions = predict_unseen(model, X, y)
+    # Eight in ten homes sold for between these multiples of the estimate.
+    low, high = np.quantile(y / predictions, [0.1, 0.9])
 
-    encoder, regressor = pipeline[0], pipeline[-1]
-    weights = regressor.coef_.tolist()
-    split = len(NUMERIC_FEATURES)
-    zip_codes = encoder.named_transformers_['categorical'].categories_[0]
-    return {
+    model.fit(X, y)
+    encoder, regressor = model.regressor_[0], model.regressor_[-1]
+    homes, zip_codes = encoder.named_transformers_['category'].categories_
+    weights = iter(regressor.coef_.tolist())
+    sales = dict(data.group_by('zip_code').agg(pl.len()).iter_rows())
+    exported = {
         'rows': len(data),
-        'rmse': float(rmse.mean()),
+        'typical_error': round(score(y, predictions)['typical_error'], 4),
+        'range': [round(float(low), 4), round(float(high), 4)],
         'intercept': float(regressor.intercept_),
-        'coefficients': dict(zip(NUMERIC_FEATURES, weights[:split], strict=True)),
-        'zip_codes': dict(zip(map(str, zip_codes), weights[split:], strict=True)),
-        'ranges': {name: [int(data[name].min()), int(data[name].max())] for name in NUMERIC_FEATURES},
+        'log_area': next(weights),
+        'log_lot_area': next(weights),
+        'age': next(weights),
+        'homes': {str(count): next(weights) for count in homes},
+        # ZIP code: [weight, number of sales]
+        'zip_codes': {str(code): [round(next(weights), 6), sales[code]] for code in zip_codes},
     }
+    assert next(weights, None) is None, 'The model has inputs the page does not know about'
+    return exported
 
 
 if __name__ == '__main__':
-    model_json = json.dumps(export_model(load_csv()), indent=2)
+    exported = export_model(load_csv())
+    dates = pl.read_csv(SALES_PATH)['sale_date']
+    exported['dates'] = [dates.min(), dates.max()]
     page, replaced = MODEL_BLOCK.subn(
-        lambda match: f'{match[1]}\n{model_json}\n{match[2]}', PAGE_PATH.read_text(encoding='utf-8')
+        lambda match: f'{match[1]}\n{json.dumps(exported)}\n{match[2]}', PAGE_PATH.read_text(encoding='utf-8')
     )
     if replaced != 1:
         raise SystemExit(f'Expected one model block in {PAGE_PATH}, found {replaced}')
