@@ -29,6 +29,13 @@ from model import predict_price
 predict_price(area=1500, rooms=4, age=10, zip_code='00003')
 ```
 
+## Phone demo
+`web/index.html` predicts prices in the browser, with no Python or server.
+After changing the data, refresh its numbers with:
+```
+python src/export_web.py
+```
+
 ## Data schema
 Defined and enforced in `src/schema.py`. Every column is required, with no missing values.
 Extra columns are ignored.
