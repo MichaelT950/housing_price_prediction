@@ -59,6 +59,26 @@ cash to close, highest workable offer and a stress test. It doesn't use the pric
 The loan limits, tax rates and insurance rates are constants at the top of its script.
 Loan limits change every January.
 
+## Current listings and rents (trial)
+Uses [RentCast](https://www.rentcast.io/api), which allows 50 free requests a month and then
+charges for each one. `src/rentcast.py` stops at 45 in any 31 days, counting only requests
+made from this folder. Answers are saved for a week, so repeating a search is free.
+
+Put your key in a file called `.env` in the main folder. Git ignores it.
+```
+RENTCAST_API_KEY=your-key
+```
+Each of the first two commands uses one request:
+```
+python src/check_rentcast.py listings --zip-code 10314
+python src/check_rentcast.py rents --zip-code 10314
+python src/check_rentcast.py usage
+```
+Test the spending limit, without using any requests:
+```
+python -m unittest discover tests
+```
+
 ## Data schema
 Defined and enforced in `src/schema.py`. Every column is required, with no missing values.
 Extra columns are ignored.
