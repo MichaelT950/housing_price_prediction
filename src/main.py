@@ -1,84 +1,82 @@
-import os
-import numpy as np
-import polars as pl
+"""Compares the models, saves the best one, and saves plots."""
+
+import argparse
+from pathlib import Path
+
 import matplotlib.pyplot as plt
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import LinearRegression
-from sklearn.metrics import mean_squared_error, r2_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import cross_val_predict
 
-DATA_PATH = 'src/data/dummydata.csv'
-OUTPUT_DIR = 'src/output'
-FEATURES = ['area', 'rooms', 'age']
-TARGET = 'price'
-RANDOM_STATE = 42
+from dataset import DUMMY_DATA_PATH, load_csv
+from model import FOLDS, MODEL_PATH, build_models, cross_validate_model, save_model
+from schema import FEATURES, TARGET
+
+OUTPUT_DIR = Path(__file__).resolve().parent / 'output'
 
 
-def load_data(path):
-    data = pl.read_csv(path)
-    X = data.select(FEATURES).to_numpy()
-    y = data[TARGET].to_numpy()
-    return X, y
-
-
-def evaluate(name, y_test, y_pred):
-    mse = mean_squared_error(y_test, y_pred)
-    rmse = np.sqrt(mse)
-    r2 = r2_score(y_test, y_pred)
-    print(f"\n{name}")
-    print(f"  MSE:  {mse:,.2f}")
-    print(f"  RMSE: {rmse:,.2f}")
-    print(f"  R²:   {r2:.4f}")
-    return mse, rmse, r2
-
-
-def plot_results(y_test, lr_pred, rf_pred, rf_model, output_dir):
-    os.makedirs(output_dir, exist_ok=True)
-
-    # Actual vs Predicted
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-    for ax, preds, title in zip(axes, [lr_pred, rf_pred], ['Linear Regression', 'Random Forest']):
-        ax.scatter(y_test, preds, alpha=0.7)
-        lims = [min(y_test.min(), preds.min()), max(y_test.max(), preds.max())]
+def plot_actual_vs_predicted(y, predictions, output_dir):
+    fig, axes = plt.subplots(1, len(predictions), figsize=(12, 5))
+    for ax, (name, preds) in zip(axes, predictions.items()):
+        ax.scatter(y, preds, alpha=0.5)
+        lims = [min(y.min(), preds.min()), max(y.max(), preds.max())]
         ax.plot(lims, lims, 'r--', lw=1.5)
         ax.set_xlabel('Actual Price')
         ax.set_ylabel('Predicted Price')
-        ax.set_title(f'{title}: Actual vs Predicted')
-    plt.tight_layout()
-    fig.savefig(os.path.join(output_dir, 'actual_vs_predicted.png'))
-    plt.show()
+        ax.set_title(f'{name}: Actual vs Predicted')
+    fig.tight_layout()
+    fig.savefig(output_dir / 'actual_vs_predicted.png')
 
-    # Feature importance (Random Forest)
-    fig2, ax2 = plt.subplots(figsize=(6, 4))
-    importances = rf_model.feature_importances_
-    ax2.barh(FEATURES, importances)
-    ax2.set_xlabel('Importance')
-    ax2.set_title('Random Forest Feature Importance')
-    plt.tight_layout()
-    fig2.savefig(os.path.join(output_dir, 'feature_importance.png'))
-    plt.show()
 
-    print(f"\nPlots saved to '{output_dir}/'")
+def plot_feature_importance(forest, output_dir):
+    # Each ZIP code is its own model input, so add them up into one bar.
+    encoder, regressor = forest[0], forest[-1]
+    totals = dict.fromkeys(FEATURES, 0.0)
+    for encoded, importance in zip(encoder.get_feature_names_out(), regressor.feature_importances_):
+        column = encoded.split('__', 1)[1]
+        totals[next(f for f in FEATURES if column.startswith(f))] += importance
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.barh(list(totals), list(totals.values()))
+    ax.set_xlabel('Importance')
+    ax.set_title('Random Forest Feature Importance')
+    fig.tight_layout()
+    fig.savefig(output_dir / 'feature_importance.png')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--data', type=Path, default=DUMMY_DATA_PATH, help='CSV file to train on')
+    parser.add_argument('--show', action='store_true', help='also open the plots in windows')
+    args = parser.parse_args()
+
+    data = load_csv(args.data)
+    X, y = data.select(FEATURES), data[TARGET].to_numpy()
+    models = build_models()
+
+    print(f'{FOLDS.get_n_splits()}-fold cross-validation on {len(data)} houses from {args.data.name}')
+    average_rmse = {}
+    for name, model in models.items():
+        rmse, r2 = cross_validate_model(model, X, y)
+        average_rmse[name] = rmse.mean()
+        print(f'\n{name}')
+        print(f'  RMSE: ${rmse.mean():,.0f} (+/- {rmse.std():,.0f} between folds)')
+        print(f'  R2:   {r2.mean():.3f} (+/- {r2.std():.3f} between folds)')
+
+    # Each prediction plotted comes from a model that never saw that house.
+    predictions = {name: cross_val_predict(model, X, y, cv=FOLDS) for name, model in models.items()}
+
+    for model in models.values():
+        model.fit(X, y)
+    best = min(average_rmse, key=average_rmse.get)
+    save_model(best, models[best], X)
+    print(f'\nSaved {best} (lowest RMSE) to {MODEL_PATH}')
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    plot_actual_vs_predicted(y, predictions, OUTPUT_DIR)
+    plot_feature_importance(models['Random Forest'], OUTPUT_DIR)
+    print(f'Saved plots to {OUTPUT_DIR}')
+    if args.show:
+        plt.show()
 
 
 if __name__ == '__main__':
-    X, y = load_data(DATA_PATH)
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=RANDOM_STATE
-    )
-
-    lr = LinearRegression()
-    lr.fit(X_train, y_train)
-    lr_pred = lr.predict(X_test)
-
-    rf = RandomForestRegressor(n_estimators=100, random_state=RANDOM_STATE)
-    rf.fit(X_train, y_train)
-    rf_pred = rf.predict(X_test)
-
-    print("=" * 40)
-    print("Model Comparison")
-    print("=" * 40)
-    evaluate('Linear Regression', y_test, lr_pred)
-    evaluate('Random Forest', y_test, rf_pred)
-
-    plot_results(y_test, lr_pred, rf_pred, rf, OUTPUT_DIR)
+    main()
