@@ -36,6 +36,14 @@ After changing the data, refresh its numbers with:
 python src/export_web.py
 ```
 
+## House hack calculator
+`web/deal.html` is for buying a one- to four-family home in New York City or on Long
+Island, living in part of it and renting out the rest. It shows the net monthly cost,
+cash to close, highest workable offer and a stress test. It doesn't use the price model.
+
+The loan limits, tax rates and insurance rates are constants at the top of its script.
+Loan limits change every January.
+
 ## Data schema
 Defined and enforced in `src/schema.py`. Every column is required, with no missing values.
 Extra columns are ignored.

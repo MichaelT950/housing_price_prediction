@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>House hack calculator</title>
+<meta name="claude:search" content="A phone-friendly calculator for buying a one- to four-family home in New York City or on Long Island, living in one part and renting out the rest. Enter a listing to see the net monthly cost, cash needed, highest workable offer and a stress test. Also called an owner-occupied multi-family or house hacking calculator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#12243a;--sky:#9ad6f0;--brick:#b83a24;--sun:#ffd23f;--line:#c9d3dc}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.5 Outfit,system-ui,sans-serif;overflow-x:clip}
+header,main{padding:24px max(20px,calc(50vw - 480px))}
+header{background:var(--sky)}
+h1{font-size:20px;font-weight:600;line-height:1.2;margin:0}
+h2{font-size:25px;line-height:1.15;margin:0 0 14px}
+p{margin:0 0 12px;max-width:65ch}
+#net{display:block;font-size:clamp(48px,15vw,80px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:7px;margin-top:18px}
+.bar{display:grid;grid-template-columns:8.6em minmax(0,1fr) 4.4em;gap:10px;align-items:center;font-size:15px}
+.bar i{display:block;height:20px;background:var(--ink)}
+.bar.in i{background:var(--sun)}
+.bar b,td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+section{padding:26px 0;border-top:2px solid var(--ink)}
+section:first-child{border:0;padding-top:0}
+.offer{background:var(--sun);padding:20px;border-radius:12px}
+.offer strong{display:block;font-size:42px;font-weight:800;line-height:1.1}
+.offer p:last-child{margin:6px 0 0}
+table{width:100%;border-collapse:collapse}
+td{padding:9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td small{display:block;font-size:14px;line-height:1.35}
+td:last-child{font-weight:800;white-space:nowrap;padding-left:12px}
+ul{margin:0;padding-left:20px}li{margin-bottom:9px;max-width:65ch}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px 20px}
+label{display:block;font-weight:600}
+label small{display:block;font-weight:400;font-size:14px;line-height:1.35}
+input,select{display:block;width:100%;height:48px;margin-top:5px;padding:0 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);font:400 17px Outfit,system-ui,sans-serif}
+.fields label{display:flex;flex-direction:column;justify-content:space-between}
+input:invalid{border-color:var(--brick);background:#fdeeea}
+:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+button{height:48px;width:100%;margin-top:18px;border:0;border-radius:10px;background:var(--brick);color:#fff;font:600 17px Outfit,system-ui,sans-serif}
+.note{font-size:15px}
+</style>
+</head>
+<body>
+<header>
+<h1>What it costs you to live there each month</h1>
+<output id="net"></output>
+<p id="versus"></p>
+<div class="bars" id="bars"></div>
+</header>
+<main>
+<section>
+<div class="offer"><span>Most you could offer</span><strong id="offer"></strong><p id="offer-why"></p></div>
+</section>
+<section>
+<h2>The listing</h2>
+<p class="note">Starts with a made-up example. Type over it; your numbers stay on this device.</p>
+<form id="form">
+<div class="fields">
+<label>Asking price ($)<input type="number" inputmode="decimal" id="price" min="50000" max="1999999" step="any" required></label>
+<label>Where<select id="place"><option value="nyc">New York City</option><option value="li">Nassau or Suffolk</option></select></label>
+<label>Legal homes in the building<select id="units"><option value="1">1 (rent out rooms)</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+<label>Rent you'd collect ($ a month)<small>Everything except your own part</small><input type="number" inputmode="decimal" id="rent" min="0" step="any" required></label>
+<label>Rent for a place like yours ($ a month)<small>What your own part would rent for</small><input type="number" inputmode="decimal" id="own" min="0" step="any" required></label>
+<label>Property tax ($ a year)<small>On the listing; can change after a sale</small><input type="number" inputmode="decimal" id="tax" min="0" step="any" required></label>
+</div>
+<h2 style="margin-top:30px">Your money</h2>
+<div class="fields">
+<label>Loan type<select id="loan"><option value="fha">FHA (3.5% down or more)</option><option value="conv">Conventional (5% down or more)</option></select></label>
+<label>Down payment (%)<input type="number" inputmode="decimal" id="down" min="3.5" max="90" step="any" required></label>
+<label>Interest rate (%)<small>30-year fixed. US average was 7.15% on Dec 17, 2026</small><input type="number" inputmode="decimal" id="rate" min="0" max="20" step="any" required></label>
+<label>Cash you can use ($)<small>Down payment plus closing costs</small><input type="number" inputmode="decimal" id="cash" min="0" step="any" required></label>
+<label>Most you'd pay each month ($)<small>After rent comes in</small><input type="number" inputmode="decimal" id="budget" min="0" step="any" required></label>
+</div>
+<h2 style="margin-top:30px">Assumptions to check</h2>
+<div class="fields">
+<label>Home insurance ($ a year)<input type="number" inputmode="decimal" id="insurance" min="0" step="any" required></label>
+<label>Repairs and upkeep ($ a year)<input type="number" inputmode="decimal" id="upkeep" min="0" step="any" required></label>
+<label>Water, heat and other bills ($ a month)<small>The ones you'd pay as owner</small><input type="number" inputmode="decimal" id="bills" min="0" step="any" required></label>
+<label>Rent lost to empty periods (%)<input type="number" inputmode="decimal" id="vacancy" min="0" max="100" step="any" required></label>
+<label>Other closing costs (% of price)<small>Title, lawyer, lender, inspection. Taxes are added separately</small><input type="number" inputmode="decimal" id="closing" min="0" max="15" step="any" required></label>
+<label>Private mortgage insurance (% a year)<small>Conventional loans under 20% down</small><input type="number" inputmode="decimal" id="pmi" min="0" max="5" step="any" required></label>
+</div>
+<button type="button" id="reset">Reset to the example</button>
+</form>
+</section>
+<section><h2>Check before you offer</h2><ul id="flags"></ul></section>
+<section><h2>If things go wrong</h2><p>Your monthly cost if:</p><table id="stress"></table></section>
+<section><h2>Cash to close</h2><table id="cash-table"></table></section>
+<section><h2>If you move out later and rent it all</h2><table id="investor"></table></section>
+<section>
+<h2>What this leaves out</h2>
+<ul class="note">
+<li>Income tax, changes in the home's value, and future rent, tax or bill increases.</li>
+<li>Money the lender collects upfront for taxes and insurance, and savings it may want you to keep.</li>
+<li>Whether you'd be approved. That depends on your income, debts and credit.</li>
+</ul>
+<p class="note">Loan limits are for 2027. FHA limits for 2 to 4 homes and FHA insurance rates come from lender sites, so confirm them with a lender. This is a screening tool, not financial or legal advice.</p>
+</section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = 'house-hack-calculator';
+const EXAMPLE = {price: 950000, place: 'nyc', units: 2, rent: 3000, own: 3000, tax: 8500, loan: 'fha', down: 3.5, rate: 7.15,
+  cash: 90000, budget: 4500, insurance: 3600, upkeep: 6000, bills: 250, vacancy: 5, closing: 2, pmi: 0.6};
+const FIELDS = Object.keys(EXAMPLE);
+const TEXT = ['place', 'loan'];
+
+// 2027 limits for New York City, Nassau and Suffolk, by number of homes.
+const FHA_LIMIT = [1283100, 1642875, 1985850, 2468025];
+const CONFORMING_LIMIT = [1224750, 1567900, 1895250, 2355350];
+const STANDARD_LIMIT = [855400, 1095250, 1323900, 1645350];
+const FHA_UPFRONT = 0.0175;
+const MAX_PRICE = 1999999; // NYC's extra mansion tax brackets start at $2 million.
+
+function fhaAnnualRate(loan, down) {
+  const lowDown = down < 5;
+  return loan > 726200 ? (lowDown ? .0075 : .0070) : (lowDown ? .0055 : .0050);
+}
+
+// The buyer's share: the lender pays 0.25% on homes with up to six units.
+function mortgageTax(loan, place, units) {
+  let rate = .0080;
+  if (place === 'nyc') rate = loan < 500000 ? .0180 : units <= 3 ? .01925 : .0255;
+  return Math.max(0, loan * rate - (units <= 2 ? 30 : 0));
+}
+
+function monthlyPayment(loan, yearlyPercent) {
+  const r = yearlyPercent / 1200;
+  return r === 0 ? loan / 360 : loan * r / (1 - (1 + r) ** -360);
+}
+
+function analyse(d) {
+  const downCash = d.price * d.down / 100, base = d.price - downCash;
+  const fha = d.loan === 'fha';
+  const loan = base * (fha ? 1 + FHA_UPFRONT : 1);
+  const mortgage = monthlyPayment(loan, d.rate);
+  const mortgageInsurance = fha ? base * fhaAnnualRate(base, d.down) / 12 : d.down < 20 ? base * d.pmi / 1200 : 0;
+  const tax = d.tax / 12, insurance = d.insurance / 12, upkeep = d.upkeep / 12;
+  const running = tax + insurance + upkeep + d.bills;
+  const kept = 1 - d.vacancy / 100;
+  const net = mortgage + mortgageInsurance + running - d.rent * kept;
+
+  const recording = mortgageTax(loan, d.place, d.units);
+  const mansion = d.price >= 1000000 ? d.price * .01 : 0;
+  const other = d.price * d.closing / 100;
+  const cash = downCash + recording + mansion + other;
+
+  const r = d.rate / 1200;
+  const afterYear = r === 0 ? loan - mortgage * 12 : loan * (1 + r) ** 12 - mortgage * ((1 + r) ** 12 - 1) / r;
+  const noi = (d.rent + d.own) * kept - running;
+  const debt = mortgage + mortgageInsurance;
+  const lenderPayment = debt + tax + insurance;
+  return {
+    base, mortgage, mortgageInsurance, tax, insurance, upkeep, net, downCash, recording, mansion, other, cash,
+    rentKept: d.rent * kept, equity: (loan - afterYear) / 12,
+    capRate: noi * 12 / d.price, dscr: noi / debt, movedOutCash: noi - debt, cashOnCash: (noi - debt) * 12 / cash,
+    needsRentTest: fha && d.units >= 3, testRent: (d.rent + d.own) * .75, lenderPayment,
+    overLimit: base > (fha ? FHA_LIMIT : CONFORMING_LIMIT)[d.units - 1],
+  };
+}
+
+// Returns why a price doesn't work, or '' if it does. Every test gets harder as the price rises.
+function problem(d, price) {
+  const a = analyse({...d, price});
+  if (a.net > d.budget) return 'your monthly limit';
+  if (a.cash > d.cash) return 'your cash';
+  if (a.overLimit) return 'the loan limit';
+  if (a.needsRentTest && a.testRent < a.lenderPayment) return "FHA's rent test";
+  return '';
+}
+
+function bestOffer(d) {
+  const STEP = 1000;
+  let low = 0, high = Math.floor(MAX_PRICE / STEP);
+  if (!problem(d, high * STEP)) return {price: high * STEP, why: 'the $2 million this page covers'};
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (problem(d, mid * STEP)) high = mid; else low = mid;
+  }
+  return {price: low * STEP, why: problem(d, high * STEP)};
+}
+
+const money = n => (Math.round(n) < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
+const percent = n => (n * 100).toFixed(1) + '%';
+const rows = list => list.map(([name, value, note]) => `<tr><td>${name}${note ? `<small>${note}</small>` : ''}</td><td>${value}</td></tr>`).join('');
+
+function flags(d, a) {
+  const list = [];
+  const minimum = d.loan === 'fha' ? 3.5 : 5;
+  if (d.down < minimum) list.push(`<b>Down payment is too low.</b> This loan type needs at least ${minimum}%.`);
+  if (a.cash > d.cash) list.push(`<b>You'd be ${money(a.cash - d.cash)} short</b> of the cash needed to close.`);
+  if (a.overLimit) list.push('<b>The loan is over the 2027 limit</b> for this loan type. You would need a bigger down payment or a different loan.');
+  if (a.needsRentTest) list.push(a.testRent >= a.lenderPayment
+    ? `<b>Passes FHA's rent test.</b> 75% of the rent for all homes (${money(a.testRent)}) covers the payment (${money(a.lenderPayment)}).`
+    : `<b>Fails FHA's rent test.</b> With 3 or 4 homes, 75% of the rent for all of them (${money(a.testRent)}) must cover the payment (${money(a.lenderPayment)}).`);
+  if (d.loan === 'conv' && d.down < 25 && !a.overLimit && a.base > STANDARD_LIMIT[d.units - 1])
+    list.push('<b>This is a high-cost-area loan.</b> The lender may want a bigger down payment, so ask before relying on this one.');
+  if (d.units === 1) list.push(d.place === 'nyc'
+    ? '<b>Renting rooms has limits.</b> New York City generally allows no more than two boarders in a private home.'
+    : '<b>Renting rooms has limits.</b> Many Long Island towns and villages need a rental permit. Check with the local one.');
+  list.push(d.place === 'nyc'
+    ? "<b>Check the certificate of occupancy.</b> Only count rent from legal homes. A cellar in a one- or two-family house can't be legally rented, and many basements can't either."
+    : '<b>Check the certificate of occupancy.</b> Only count rent from homes the town or village allows. In eastern Suffolk, also ask about the Peconic Bay transfer tax, which is not included here.');
+  list.push('<b>Ask about current tenants:</b> their leases, what they pay now, and whether any home is rent-stabilized.');
+  return list;
+}
+
+function render(d) {
+  const a = analyse(d);
+  $('net').textContent = money(a.net);
+  const gap = d.own - a.net;
+  $('versus').textContent = (Math.round(gap) === 0 ? 'The same as renting a similar place.'
+    : `${money(Math.abs(gap))} a month ${gap > 0 ? 'less' : 'more'} than renting a similar place.`)
+    + ` About ${money(a.equity)} of it pays down your loan.`;
+
+  const bars = [['Mortgage', a.mortgage], ['Loan insurance', a.mortgageInsurance], ['Property tax', a.tax], ['Home insurance', a.insurance],
+    ['Repairs', a.upkeep], ['Bills', d.bills], ['Rent coming in', a.rentKept, 'in']].filter(b => b[1] > 0);
+  const widest = Math.max(...bars.map(b => b[1]));
+  $('bars').innerHTML = bars.map(([name, value, type]) =>
+    `<div class="bar ${type || ''}"><span>${name}</span><i style="width:${value / widest * 100}%"></i><b>${type ? '-' : ''}${money(value)}</b></div>`).join('');
+
+  const lowDown = d.down < (d.loan === 'fha' ? 3.5 : 5);
+  const offer = lowDown ? {price: 0, why: ''} : bestOffer(d);
+  $('offer').textContent = offer.price ? money(offer.price) : 'None';
+  $('offer-why').textContent = lowDown ? 'Raise the down payment first.'
+    : !offer.price ? `No price works. What stops it: ${offer.why}.`
+    : `${offer.price >= d.price ? 'The asking price fits.' : money(d.price - offer.price) + ' below asking.'} What stops you going higher: ${offer.why}.`;
+
+  $('flags').innerHTML = flags(d, a).map(f => `<li>${f}</li>`).join('');
+  const low = {rent: d.rent * .9}, repairs = {upkeep: d.upkeep * 2}, rate = {rate: d.rate + 1};
+  $('stress').innerHTML = rows([
+    ['Rent is 10% lower', low], ['Repairs cost double', repairs], ['Your rate is 1 point higher', rate],
+    ['All three happen', {...low, ...repairs, ...rate}], ['No rent comes in at all', {rent: 0}],
+  ].map(([name, change]) => [name, money(analyse({...d, ...change}).net)]));
+  $('cash-table').innerHTML = rows([
+    ['Down payment', money(a.downCash)], ['Mortgage recording tax', money(a.recording), 'Your share, after the lender pays its part'],
+    ...(a.mansion ? [['Mansion tax', money(a.mansion), '1% when the price is $1 million or more']] : []),
+    ['Other closing costs', money(a.other)], ['Total', money(a.cash)],
+  ]);
+  $('investor').innerHTML = rows([
+    ['Monthly cash flow', money(a.movedOutCash), 'All rent, minus every cost and the loan'],
+    ['Cap rate', percent(a.capRate), 'Yearly return on the price, before any loan'],
+    ['Cash-on-cash return', percent(a.cashOnCash), 'Yearly cash flow on the cash you put in'],
+    ['DSCR', Number.isFinite(a.dscr) ? a.dscr.toFixed(2) : 'n/a', 'Above 1 means the rent covers the loan'],
+  ]);
+}
+
+function read() {
+  return Object.fromEntries(FIELDS.map(id => [id, TEXT.includes(id) ? $(id).value : Number($(id).value)]));
+}
+function fill(values) {
+  for (const id of FIELDS) {
+    $(id).value = EXAMPLE[id];
+    if (values?.[id] === undefined) continue;
+    $(id).value = values[id];
+    if (!$(id).value || !$(id).checkValidity()) $(id).value = EXAMPLE[id];
+  }
+}
+function update() {
+  if (!$('form').checkValidity()) {
+    $('net').textContent = '--';
+    $('versus').textContent = 'Fix the fields marked in red to see results.';
+    $('offer').textContent = '--';
+    $('offer-why').textContent = '';
+    for (const id of ['bars', 'flags', 'stress', 'cash-table', 'investor']) $(id).innerHTML = '';
+    return;
+  }
+  render(read());
+}
+
+$('form').addEventListener('submit', e => e.preventDefault());
+$('form').addEventListener('input', () => {
+  update();
+  if ($('form').checkValidity()) try { localStorage.setItem(KEY, JSON.stringify(read())); } catch {}
+});
+$('loan').addEventListener('change', () => {
+  const minimum = $('loan').value === 'fha' ? 3.5 : 5;
+  if (Number($('down').value) < minimum) { $('down').value = minimum; $('form').dispatchEvent(new Event('input')); }
+});
+$('reset').addEventListener('click', () => {
+  fill(EXAMPLE);
+  try { localStorage.removeItem(KEY); } catch {}
+  update();
+});
+
+let saved;
+try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+const start = data => { fill(data ?? saved); update(); };
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => Object.fromEntries(FIELDS.map(id => [id, $(id).value])));
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>
